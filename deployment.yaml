@@ -1,0 +1,96 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ghost
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ghost-mysql-secret
+  namespace: ghost
+type: Opaque
+stringData:
+  database__connection__host: "MYSQL_HOSTNAME_HERE"
+  database__connection__user: "ghostadmin"
+  database__connection__password: "YourSecurePassword123!"
+  database__connection__database: "ghost_production"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ghost-content
+  namespace: ghost
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: managed-csi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ghost
+  namespace: ghost
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ghost
+  template:
+    metadata:
+      labels:
+        app: ghost
+    spec:
+      containers:
+      - name: ghost
+        image: ghost:5-alpine
+        ports:
+        - containerPort: 2368
+        env:
+        - name: url
+          value: "http://ghost.example.com"
+        - name: database__client
+          value: "mysql"
+        - name: database__connection__host
+          valueFrom:
+            secretKeyRef:
+              name: ghost-mysql-secret
+              key: database__connection__host
+        - name: database__connection__user
+          valueFrom:
+            secretKeyRef:
+              name: ghost-mysql-secret
+              key: database__connection__user
+        - name: database__connection__password
+          valueFrom:
+            secretKeyRef:
+              name: ghost-mysql-secret
+              key: database__connection__password
+        - name: database__connection__database
+          valueFrom:
+            secretKeyRef:
+              name: ghost-mysql-secret
+              key: database__connection__database
+        volumeMounts:
+        - name: ghost-content
+          mountPath: /var/lib/ghost/content
+      volumes:
+      - name: ghost-content
+        persistentVolumeClaim:
+          claimName: ghost-content
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ghost-service
+  namespace: ghost
+spec:
+  selector:
+    app: ghost
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 2368
+  type: LoadBalancer
